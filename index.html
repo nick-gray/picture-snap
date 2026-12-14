@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Picture Snap</title>
 <meta name="claude:search" content="A picture puzzle game: upload a photo or pick a built-in picture, and it is cut into square or picture-shaped pieces shuffled across the frame. Drag pieces to move them; other pieces shift or swap to make room, and pieces that belong together snap and move as one group with a shared outline. Works on phones and tablets, and saves progress in the browser. Similar to sliding tile and swap jigsaw puzzles.">
+<meta name="theme-color" content="#0b2220">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Picture Snap">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -87,11 +95,41 @@ body.drop #home{outline:4px dashed var(--acc);outline-offset:-10px}
 #board.done .pc{border-color:transparent!important;cursor:default}
 .tip{margin:0;text-align:center;color:var(--mute);font-size:13px;padding:6px 12px max(10px,env(safe-area-inset-bottom))}
 
+#game{overscroll-behavior:none}
+.gbar{transition:opacity .2s}
+#game.dragging .gbar,#game.dragging .handle{opacity:.3}
+.stats span{display:inline}
+.stats span+span::before{content:" · "}
+.handle{display:none}
+#board.nofx .pc{transition:none}
+/* Landscape on a phone: the bar becomes a slim rail on the left that tucks itself away */
+@media(orientation:landscape) and (max-height:560px){
+  #game{flex-direction:row}
+  .gbar{flex-direction:column;justify-content:flex-start;width:84px;flex:none;border-bottom:0;border-right:1px solid var(--line);padding:max(8px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));overflow-y:auto}
+  .gbar .tools{flex-direction:column}
+  .stats{flex:none;text-align:center}
+  .stats b{display:none}
+  .stats span{display:block;font-size:12px}
+  .stats span+span::before{content:none}
+  .stats .pct{display:none}
+  .ic .t{display:none}
+  .tip{display:none}
+  #stage{padding-right:env(safe-area-inset-right)}
+  #game.tucked .gbar{display:none}
+  #game.tucked .handle{display:inline-flex;position:absolute;z-index:30;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));background:rgba(11,34,32,.7);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  #game.tucked #stage{padding-left:56px}
+}
 /* Sheets */
 .veil{position:fixed;inset:0;background:rgba(4,14,14,.6);display:grid;place-items:end center;z-index:50;padding:12px}
 @media(min-width:700px){.veil{place-items:center}}
 .sheet{width:min(100%,480px);background:var(--panel);border-radius:20px;padding:20px;display:grid;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.5);margin-bottom:env(safe-area-inset-bottom)}
 .sheet img{width:100%;max-height:34vh;object-fit:contain;border-radius:10px;background:var(--deep)}
+.sheet{max-height:calc(100dvh - 24px);overflow-y:auto}
+@media(orientation:landscape) and (max-height:560px){
+  #setup .sheet{width:min(100%,760px);grid-template-columns:minmax(0,.8fr) minmax(0,1fr);column-gap:18px;row-gap:8px}
+  #setup .sheet img{grid-row:1/span 7;max-height:none;height:100%}
+  #setup .sheet>*:not(img){grid-column:2}
+}
 .sheet h3{font-size:24px}
 .lbl{margin:4px 0 -4px;font-weight:700;font-size:14px;color:var(--mute)}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
@@ -132,13 +170,15 @@ body.drop #home{outline:4px dashed var(--acc);outline-offset:-10px}
 <div id="game" hidden>
   <header class="gbar">
     <button class="ic" id="back" aria-label="Back to pictures"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <div class="stats"><b id="gname"></b><span id="gstat"></span></div>
+    <div class="stats"><b id="gname"></b><span id="gtime"></span><span id="gmoves"></span><span id="gpct" class="pct"></span></div>
     <div class="tools">
       <button class="ic" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg><span class="t">Undo</span></button>
       <button class="ic" id="peek" aria-pressed="false" aria-label="Peek at the picture"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="t">Peek</span></button>
       <button class="ic" id="shuf" aria-label="Shuffle and start again"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><span class="t">Shuffle</span></button>
+      <button class="ic" id="full" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="t">Full screen</span></button>
     </div>
   </header>
+  <button class="ic handle" id="handle" aria-label="Show menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <div id="stage"><div id="board"></div></div>
   <p class="tip">Drag a piece to move it. Matching pieces snap together and move as a group.</p>
 </div>
@@ -164,6 +204,13 @@ body.drop #home{outline:4px dashed var(--acc);outline-offset:-10px}
   </div>
 </div>
 
+<div class="veil" id="install" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ititle">
+    <h3 id="ititle">Play full screen</h3>
+    <p id="itext" style="margin:0"></p>
+    <div class="row end"><button class="btn acc" id="iok">Got it</button></div>
+  </div>
+</div>
 <div id="toast" hidden role="status"></div>
 <input type="file" id="file" accept="image/*" hidden>
 
@@ -367,7 +414,7 @@ const board=$('#board');let G=null,drag=null;
 function flush(){if(G&&G.t0!=null&&!G.p.done){const n=performance.now();G.p.elapsed+=n-G.t0;G.t0=n}}
 function save(){if(!G)return;flush();G.p.updated=Date.now();store.putPuzzle(G.p).catch(()=>{})}
 function stats(){if(!G)return;const p=G.p,n=p.cols*p.rows,ok=p.board.filter((v,i)=>v===i).length,t=p.elapsed+(G.t0!=null&&!p.done?performance.now()-G.t0:0);
-  $('#gstat').textContent=`${fmt(t)} · ${p.moves} moves · ${Math.round(ok/n*100)}% placed`;$('#undo').disabled=!G.hist.length}
+  $('#gtime').textContent=fmt(t);$('#gmoves').textContent=`${p.moves} moves`;$('#gpct').textContent=`${Math.round(ok/n*100)}% placed`;$('#undo').disabled=!G.hist.length}
 
 function openGame(p){const img=IM.get(p.imageId);if(!img){toast('The picture for this puzzle is no longer on this device');return}
   G={p,img,hist:[],t0:performance.now(),els:[],pos:[]};
@@ -375,13 +422,13 @@ function openGame(p){const img=IM.get(p.imageId);if(!img){toast('The picture for
   for(let k=0;k<p.cols*p.rows;k++){const d=document.createElement('div');d.className='pc';d.dataset.id=k;board.appendChild(d);G.els.push(d)}
   G.ghost=document.createElement('div');G.ghost.className='ghost';board.appendChild(G.ghost);
   $('#gname').textContent=p.name;$('#peek').setAttribute('aria-pressed','false');show('game');
-  if(p.done)board.classList.add('done');layout();stats();clearInterval(G.tick);G.tick=setInterval(stats,1000)}
+  if(p.done)board.classList.add('done');gameEl.classList.remove('tucked');wake();layout();stats();clearInterval(G.tick);G.tick=setInterval(stats,1000)}
 
 function layout(){if(!G)return;const{p,img}=G,st=$('#stage'),pad=28;const aw=st.clientWidth-pad,ah=st.clientHeight-pad;if(aw<=0||ah<=0)return;
   const ar=(p.crop.sw*img.w)/(p.crop.sh*img.h),bw=Math.min(aw,ah*ar),bh=bw/ar,W=bw/p.crop.sw,H=bh/p.crop.sh;
   G.cw=bw/p.cols;G.ch=bh/p.rows;board.style.width=bw+'px';board.style.height=bh+'px';
   G.els.forEach((el,k)=>{const x=k%p.cols,y=k/p.cols|0;el.style.width=G.cw+.6+'px';el.style.height=G.ch+.6+'px';el.style.backgroundSize=`${W}px ${H}px`;el.style.backgroundPosition=`${-(p.crop.sx*W+x*G.cw)}px ${-(p.crop.sy*H+y*G.ch)}px`});
-  G.ghost.style.backgroundSize=`${W}px ${H}px`;G.ghost.style.backgroundPosition=`${-p.crop.sx*W}px ${-p.crop.sy*H}px`;place()}
+  G.ghost.style.backgroundSize=`${W}px ${H}px`;G.ghost.style.backgroundPosition=`${-p.crop.sx*W}px ${-p.crop.sy*H}px`;board.classList.add('nofx');place();void board.offsetWidth;board.classList.remove('nofx')}
 
 function place(){const{p}=G,b=p.board,C=p.cols,R=p.rows,E='rgba(10,28,27,.75)',A='var(--acc)';
   b.forEach((pc,i)=>{const el=G.els[pc],x=i%C,y=i/C|0;G.pos[pc]=i;el.style.left=x*G.cw+'px';el.style.top=y*G.ch+'px';
@@ -392,11 +439,11 @@ board.addEventListener('pointerdown',e=>{if(!G||G.p.done||drag||e.button>0)retur
   const{cols:C,rows:R,board:b}=G.p,cells=groupOf(b,G.pos[+el.dataset.id],C,R),xs=cells.map(c=>c%C),ys=cells.map(c=>c/C|0);
   drag={id:e.pointerId,x0:e.clientX,y0:e.clientY,cells,dx:0,dy:0,els:cells.map(c=>G.els[b[c]]),
     min:[-Math.min(...xs)*G.cw,-Math.min(...ys)*G.ch],max:[(C-1-Math.max(...xs))*G.cw,(R-1-Math.max(...ys))*G.ch]};
-  try{board.setPointerCapture(e.pointerId)}catch{}drag.els.forEach(x=>x.classList.add('lift'))});
+  try{board.setPointerCapture(e.pointerId)}catch{}drag.els.forEach(x=>x.classList.add('lift'));gameEl.classList.add('dragging')});
 board.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;
   drag.dx=clamp(e.clientX-drag.x0,drag.min[0],drag.max[0]);drag.dy=clamp(e.clientY-drag.y0,drag.min[1],drag.max[1]);
   const t=`translate(${drag.dx}px,${drag.dy}px)`;drag.els.forEach(x=>x.style.transform=t)});
-function endDrag(e){if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;const sx=Math.round(d.dx/G.cw),sy=Math.round(d.dy/G.ch);
+function endDrag(e){if(!drag||e.pointerId!==drag.id)return;const d=drag;drag=null;gameEl.classList.remove('dragging');const sx=Math.round(d.dx/G.cw),sy=Math.round(d.dy/G.ch);
   if(sx||sy)commit(d.cells,sx,sy);
   d.els.forEach(x=>x.style.transform=`translate(${d.dx-sx*G.cw}px,${d.dy-sy*G.ch}px)`);void board.offsetWidth;
   d.els.forEach(x=>{x.classList.remove('lift');x.style.transform=''})}
@@ -424,6 +471,28 @@ $('#wagain').addEventListener('click',()=>{$('#win').hidden=true;if(G)reshuffle(
 $('#wview').addEventListener('click',()=>{$('#win').hidden=true});
 document.addEventListener('visibilitychange',()=>{if(!G)return;if(document.hidden){save();G.t0=null}else G.t0=performance.now()});
 addEventListener('pagehide',()=>{if(G)save()});
+/* Full screen and the self-hiding menu */
+const gameEl=$('#game'),root=document.documentElement;
+const standalone=matchMedia('(display-mode: standalone),(display-mode: fullscreen)').matches||navigator.standalone===true;
+const canFull=!!(root.requestFullscreen||root.webkitRequestFullscreen)&&(document.fullscreenEnabled||document.webkitFullscreenEnabled);
+const isFull=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+if(standalone)$('#full').hidden=true;
+$('#full').addEventListener('click',async()=>{
+  if(canFull){try{if(isFull())await(document.exitFullscreen||document.webkitExitFullscreen).call(document);else await(root.requestFullscreen||root.webkitRequestFullscreen).call(root)}catch{toast('This browser would not go full screen')}return}
+  const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  $('#itext').textContent=ios?'This browser cannot hide its bars for a web page. Add Picture Snap to your Home Screen instead: tap the Share button, then Add to Home Screen. Open it from the new icon and it runs full screen, with no address bar.'
+    :'Open your browser menu and choose Add to Home Screen or Install app. Open Picture Snap from the new icon and it runs full screen.';
+  $('#install').hidden=false;$('#iok').focus()});
+$('#iok').addEventListener('click',()=>$('#install').hidden=true);
+const syncFull=()=>$('#full').setAttribute('aria-label',isFull()?'Leave full screen':'Full screen');
+document.addEventListener('fullscreenchange',syncFull);document.addEventListener('webkitfullscreenchange',syncFull);
+const railMode=matchMedia('(orientation: landscape) and (max-height: 560px)');
+let tuckT;
+function wake(){clearTimeout(tuckT);tuckT=setTimeout(()=>{if(G&&railMode.matches&&!drag&&$('#install').hidden)gameEl.classList.add('tucked')},3500)}
+$('#handle').addEventListener('click',()=>{gameEl.classList.remove('tucked');wake()});
+$('.gbar').addEventListener('pointerdown',wake);
+railMode.addEventListener('change',()=>{gameEl.classList.remove('tucked');wake()});
+
 let raf=0;const ro=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(layout)});ro.observe($('#stage'));
 
 (async()=>{buildBuiltins();renderDemo();

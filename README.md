@@ -2,6 +2,12 @@
 
 A photo puzzle game for phones, tablets and desktops. Pick a built-in picture or upload your own; it is cut into square or picture-shaped pieces and shuffled across the frame. Drag a piece (or a joined group) and the pieces in the way shift or swap to make room. Neighbours that belong together snap, lose the line between them and share one outline.
 
+## Full screen
+
+- Landscape on a phone: the menu becomes a slim rail on the left and tucks away after a few seconds; tap the menu button to bring it back. It fades while you drag.
+- The Full screen button hides the browser bars where the browser allows it (Android, iPad).
+- iPhone Safari cannot hide its bars for a page, so add the game to the Home Screen (Share, then Add to Home Screen). It then opens with no browser bars, using `manifest.webmanifest` and the Apple web app tags.
+
 ## Run it
 
 It is one static file with no build step. Open `index.html` in a browser, or serve the folder:
