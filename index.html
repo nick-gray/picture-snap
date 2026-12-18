@@ -350,7 +350,7 @@ function gridFor(w,h,n,shape){const a=w/h;
 /* ---------- Home ---------- */
 const toastEl=$('#toast');let toastT;
 function toast(m){toastEl.textContent=m;toastEl.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>toastEl.hidden=true,3200)}
-function show(s){$('#home').hidden=s!=='home';$('#game').hidden=s!=='game'}
+function show(s){$('#home').hidden=s!=='home';$('#game').hidden=s!=='game';document.documentElement.style.overflow=s==='game'?'hidden':'';if(s==='game')scrollTo(0,0)}
 
 function renderDemo(){const im=IM.get('b-dusk'),d=$('#demo');const b=[...Array(12).keys()];[b[5],b[10]]=[b[10],b[5]];
   d.innerHTML=b.map((p,i)=>`<i class="${i===5?'up':''}" style="left:${i%4*25}%;top:${(i/4|0)*33.333}%;background-image:url('${im.src}');background-position:${p%4/3*100}% ${(p/4|0)/2*100}%"></i>`).join('')}
@@ -414,7 +414,7 @@ const board=$('#board');let G=null,drag=null;
 function flush(){if(G&&G.t0!=null&&!G.p.done){const n=performance.now();G.p.elapsed+=n-G.t0;G.t0=n}}
 function save(){if(!G)return;flush();G.p.updated=Date.now();store.putPuzzle(G.p).catch(()=>{})}
 function stats(){if(!G)return;const p=G.p,n=p.cols*p.rows,ok=p.board.filter((v,i)=>v===i).length,t=p.elapsed+(G.t0!=null&&!p.done?performance.now()-G.t0:0);
-  $('#gtime').textContent=fmt(t);$('#gmoves').textContent=`${p.moves} moves`;$('#gpct').textContent=`${Math.round(ok/n*100)}% placed`;$('#undo').disabled=!G.hist.length}
+  $('#gtime').textContent=fmt(t);$('#gmoves').textContent=`${p.moves} move${p.moves===1?'':'s'}`;$('#gpct').textContent=`${Math.round(ok/n*100)}% placed`;$('#undo').disabled=!G.hist.length}
 
 function openGame(p){const img=IM.get(p.imageId);if(!img){toast('The picture for this puzzle is no longer on this device');return}
   G={p,img,hist:[],t0:performance.now(),els:[],pos:[]};
@@ -426,7 +426,7 @@ function openGame(p){const img=IM.get(p.imageId);if(!img){toast('The picture for
 
 function layout(){if(!G)return;const{p,img}=G,st=$('#stage'),pad=28;const aw=st.clientWidth-pad,ah=st.clientHeight-pad;if(aw<=0||ah<=0)return;
   const ar=(p.crop.sw*img.w)/(p.crop.sh*img.h),bw=Math.min(aw,ah*ar),bh=bw/ar,W=bw/p.crop.sw,H=bh/p.crop.sh;
-  G.cw=bw/p.cols;G.ch=bh/p.rows;board.style.width=bw+'px';board.style.height=bh+'px';
+  G.lw=st.clientWidth;G.lh=st.clientHeight;G.cw=bw/p.cols;G.ch=bh/p.rows;board.style.width=bw+'px';board.style.height=bh+'px';
   G.els.forEach((el,k)=>{const x=k%p.cols,y=k/p.cols|0;el.style.width=G.cw+.6+'px';el.style.height=G.ch+.6+'px';el.style.backgroundSize=`${W}px ${H}px`;el.style.backgroundPosition=`${-(p.crop.sx*W+x*G.cw)}px ${-(p.crop.sy*H+y*G.ch)}px`});
   G.ghost.style.backgroundSize=`${W}px ${H}px`;G.ghost.style.backgroundPosition=`${-p.crop.sx*W}px ${-p.crop.sy*H}px`;board.classList.add('nofx');place();void board.offsetWidth;board.classList.remove('nofx')}
 
@@ -435,7 +435,7 @@ function place(){const{p}=G,b=p.board,C=p.cols,R=p.rows,E='rgba(10,28,27,.75)',A
     const j=[y>0&&jD(b,i-C,C,R),jR(b,i,C),jD(b,i,C,R),x>0&&jR(b,i-1,C)],col=j.some(Boolean)?A:E;
     el.style.borderColor=j.map(v=>v?'transparent':col).join(' ')})}
 
-board.addEventListener('pointerdown',e=>{if(!G||G.p.done||drag||e.button>0)return;const el=e.target.closest('.pc');if(!el)return;e.preventDefault();
+board.addEventListener('pointerdown',e=>{if(!G||G.p.done||drag||e.button>0)return;const st=$('#stage');if(st.clientWidth!==G.lw||st.clientHeight!==G.lh||Math.abs(board.offsetWidth-G.cw*G.p.cols)>1)layout();const el=e.target.closest('.pc');if(!el)return;e.preventDefault();
   const{cols:C,rows:R,board:b}=G.p,cells=groupOf(b,G.pos[+el.dataset.id],C,R),xs=cells.map(c=>c%C),ys=cells.map(c=>c/C|0);
   drag={id:e.pointerId,x0:e.clientX,y0:e.clientY,cells,dx:0,dy:0,els:cells.map(c=>G.els[b[c]]),
     min:[-Math.min(...xs)*G.cw,-Math.min(...ys)*G.ch],max:[(C-1-Math.max(...xs))*G.cw,(R-1-Math.max(...ys))*G.ch]};
@@ -493,6 +493,12 @@ $('#handle').addEventListener('click',()=>{gameEl.classList.remove('tucked');wak
 $('.gbar').addEventListener('pointerdown',wake);
 railMode.addEventListener('change',()=>{gameEl.classList.remove('tucked');wake()});
 
+function relayout(){if(drag){drag.els.forEach(x=>{x.classList.remove('lift');x.style.transform=''});drag=null;gameEl.classList.remove('dragging')}
+  if(G&&!gameEl.hidden&&(scrollX||scrollY))scrollTo(0,0);layout()}
+const settle=()=>[0,150,400,800].forEach(t=>setTimeout(relayout,t));
+addEventListener('orientationchange',settle);
+if(screen.orientation)screen.orientation.addEventListener('change',settle);
+if(window.visualViewport)visualViewport.addEventListener('resize',()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(relayout)});
 let raf=0;const ro=new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(layout)});ro.observe($('#stage'));
 
 (async()=>{buildBuiltins();renderDemo();
